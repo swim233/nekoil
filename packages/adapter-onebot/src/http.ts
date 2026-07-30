@@ -2,6 +2,7 @@ import { Adapter, Context, HTTP, Schema } from 'koishi'
 import {} from '@koishijs/plugin-server'
 import { OneBotBot } from './bot'
 import { dispatchSession } from './utils'
+import { createAuthorizationHeaders } from './http-auth'
 import { createHmac } from 'crypto'
 
 export class HttpServer<C extends Context = Context> extends Adapter<C, OneBotBot<C>> {
@@ -15,11 +16,9 @@ export class HttpServer<C extends Context = Context> extends Adapter<C, OneBotBo
     const { endpoint, token } = config
     if (!endpoint) return
 
-    const http = ctx.http.extend(config).extend({
-      headers: {
-        'Authorization': `Token ${token}`,
-      },
-    })
+    const baseHttp = ctx.http.extend(config)
+    const headers = createAuthorizationHeaders(token)
+    const http = headers ? baseHttp.extend({ headers }) : baseHttp
 
     bot.internal._request = async (action, params) => {
       return http.post('/' + action, params)
