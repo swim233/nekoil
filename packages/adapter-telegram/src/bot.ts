@@ -1,5 +1,6 @@
 import { Binary, Bot, Context, Dict, h, HTTP, Schema, Time, Universal } from '@satorijs/core'
 import { pathToFileURL } from 'url'
+import { createTelegramFileToken, loadTelegramFileToken } from './file-token'
 import * as Telegram from './types'
 import { decodeGuildMember, decodeUser } from './utils'
 import { TelegramMessageEncoder } from './message'
@@ -24,8 +25,6 @@ export interface TelegramResponse {
   ok: boolean
   result: any
 }
-
-const regexServerLocalPath = /:.*?\/(.*)/
 
 export class TelegramBot<C extends Context = Context, T extends TelegramBot.Config = TelegramBot.Config> extends Bot<C, T> {
   static MessageEncoder = TelegramMessageEncoder
@@ -59,10 +58,14 @@ export class TelegramBot<C extends Context = Context, T extends TelegramBot.Conf
     if (config.files.server ?? selfUrl) {
       const route = `/telegram/${this.selfId}`
       this.server = selfUrl + route
-      ctx.get('server').get(route + '/:file+', async ctx => {
-        const { data, type } = await this.$getFile(ctx.params.file)
-        ctx.set('content-type', type)
-        ctx.body = Buffer.from(data)
+      ctx.get('server').get(route + '/:token', async ctx => {
+        const file = await loadTelegramFileToken(ctx.params.token, config.token, filePath => this.$getFile(filePath))
+        if (!file) {
+          ctx.status = 404
+          return
+        }
+        ctx.set('content-type', file.type)
+        ctx.body = Buffer.from(file.data)
       })
     }
   }
@@ -163,11 +166,9 @@ export class TelegramBot<C extends Context = Context, T extends TelegramBot.Conf
   }
 
   async $getFileFromPath(filePath: string, extra?: Record<string, any>) {
-    if (this.server && this.config.files.pretendLocal) {
-      return { ...extra, src: `${this.server}/${(regexServerLocalPath.exec(filePath))[1]}` }
-    }
     if (this.server) {
-      return { ...extra, src: `${this.server}/${filePath}` }
+      const token = createTelegramFileToken(filePath, this.config.token)
+      return { ...extra, src: `${this.server}/${token}` }
     }
     let { type, data } = await this.$getFile(filePath)
     if (type === 'application/octet-stream') {
@@ -183,7 +184,8 @@ export class TelegramBot<C extends Context = Context, T extends TelegramBot.Conf
     const { file_id } = avatar[avatar.length - 1]
     const file = await this.internal.getFile({ file_id })
     if (this.server) {
-      user.avatar = `${this.server}/${file.file_path}`
+      const token = createTelegramFileToken(file.file_path, this.config.token)
+      user.avatar = `${this.server}/${token}`
     } else {
       const { endpoint } = this.file.config
       user.avatar = `${endpoint}/${file.file_path}`
