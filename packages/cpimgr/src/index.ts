@@ -4,7 +4,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer } from 'node:http'
 import { argv } from 'node:process'
 import { launch } from 'puppeteer-core'
+import type { Page } from 'puppeteer-core'
 import find from 'puppeteer-finder'
+import { readRequestBody, RequestBodyTooLargeError } from './request-body'
 
 const dev = argv.slice(1).includes('--dev')
 
@@ -36,9 +38,30 @@ const controller = async (req: IncomingMessage, res: ServerResponse) => {
     return
   }
 
-  const payload = JSON.parse(await req2String(req)) as CpimgrPayload
+  let payload: CpimgrPayload
+  try {
+    payload = JSON.parse(
+      (await readRequestBody(req)).toString('utf8'),
+    ) as CpimgrPayload
+  } catch (error) {
+    const bodyTooLarge = error instanceof RequestBodyTooLargeError
+    const status = bodyTooLarge ? 413 : 400
+    console.log(`[ctrl] ${status} invalid request body`)
+    res.writeHead(status)
+    res.end(`${status} ${bodyTooLarge ? 'payload too large' : 'bad request'}`)
+    return
+  }
 
-  const page = await browser.newPage()
+  let page: Page
+  try {
+    page = await browser.newPage()
+  } catch (error) {
+    console.log('[ctrl] 503 browser unavailable')
+    console.log(error)
+    res.writeHead(503)
+    res.end('503 service unavailable')
+    return
+  }
 
   try {
     await page.setExtraHTTPHeaders({
@@ -110,32 +133,29 @@ const controller = async (req: IncomingMessage, res: ServerResponse) => {
     try {
       res.writeHead(500)
       res.end(Buffer.allocUnsafe(0))
-    } catch (_) {
+    } catch {
       // Ignore
     }
   } finally {
-    // eslint-disable-next-line @typescript-eslint/no-floating-promises
-    if (!dev) page.close()
+    if (!dev) {
+      try {
+        await page.close()
+      } catch {
+        // Ignore page cleanup errors.
+      }
+    }
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-misused-promises
-createServer(controller).listen(5141, '0.0.0.0')
-
-const req2Buffer = (req: IncomingMessage) => {
-  const chunks: Uint8Array[] = []
-  return new Promise<Buffer>((resolve, reject) => {
-    req.on('data', (chunk) => {
-      chunks.push(chunk as Uint8Array)
-    })
-    req.on('end', () => {
-      resolve(Buffer.concat(chunks))
-    })
-    req.on('error', () => {
-      reject(new Error())
-    })
+createServer((req, res) => {
+  void controller(req, res).catch((error: unknown) => {
+    console.log('[ctrl] unexpected controller error')
+    console.log(error)
+    if (res.headersSent) {
+      res.destroy()
+      return
+    }
+    res.writeHead(500)
+    res.end(Buffer.allocUnsafe(0))
   })
-}
-
-const req2String = (req: IncomingMessage) =>
-  req2Buffer(req).then((b) => b.toString('utf-8'))
+}).listen(5141, '0.0.0.0')
