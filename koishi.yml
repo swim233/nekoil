@@ -78,6 +78,7 @@ plugins:
       selfId: ${{ env.ONEBOT_ID }}
       protocol: http
       endpoint: ${{ env.ONEBOT_ENDPOINT }}
+      secret: ${{ env.ONEBOT_SECRET }}
     nekoil-adapter-telegram:t68xq1:
       $if: env.NEKOIL_ENV !== 'production'
       protocol: polling
