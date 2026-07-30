@@ -13,6 +13,10 @@ import { rgbaToThumbHash } from 'thumbhash'
 import type { Config } from '../config'
 import { zstdCompressAsync, zstdDecompressAsync } from '../utils'
 import { NiAssetsV1 } from 'nekoil-typedef'
+import {
+  downloadExternalMedia,
+  ExternalMediaTooLargeError,
+} from './external-media'
 
 declare module 'koishi' {
   interface Context {
@@ -64,7 +68,18 @@ export class NekoilAssetsService extends Service {
     src: string | FileResponse,
   ): Promise<NekoilAssetsUploadImgResult> => {
     try {
-      const file = typeof src === 'string' ? await this.ctx.http.file(src) : src
+      let file: FileResponse
+      if (typeof src === 'string') {
+        try {
+          file = await downloadExternalMedia(src)
+        } catch (error) {
+          if (error instanceof ExternalMediaTooLargeError)
+            throw new NekoilAssetsOversizedError(error.filename)
+          throw error
+        }
+      } else {
+        file = src
+      }
       const size = file.data.byteLength
       const fileBuffer = Buffer.from(file.data)
 
