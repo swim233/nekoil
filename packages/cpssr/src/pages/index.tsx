@@ -1,4 +1,5 @@
 import { FRCp } from '@/components/frs/FRCp'
+import { CpssrRequestError, readCpssrData } from '../server/cpssr-body'
 import h from '@satorijs/element'
 import type { SymAioHost, SymMsgGroupCtx } from '@sym-app/components'
 import {
@@ -94,17 +95,26 @@ export default function Page({ data, selfUrlInternal, showMoreTip }: Props) {
 }
 
 export const getServerSideProps = (async (ctx) => {
-  return {
-    props: {
-      data: JSON.parse(
-        Buffer.from(
-          ctx.req.headers['nekoil-cpssr-data'] as string,
-          'base64',
-        ).toString('utf-8'),
-      ) as ContentPackWithFull,
-      selfUrlInternal: ctx.req.headers['nekoil-selfurl-internal'] as string,
-      showMoreTip: (ctx.req.headers['nekoil-showmoretip'] as string) === 'true',
-    },
+  try {
+    return {
+      props: {
+        data: await readCpssrData<ContentPackWithFull>(ctx.req),
+        selfUrlInternal: ctx.req.headers['nekoil-selfurl-internal'] as string,
+        showMoreTip:
+          (ctx.req.headers['nekoil-showmoretip'] as string) === 'true',
+      },
+    }
+  } catch (error) {
+    if (!(error instanceof CpssrRequestError)) throw error
+
+    const headers: Record<string, string> = {
+      'content-type': 'text/plain; charset=utf-8',
+    }
+    if (error.statusCode === 405) headers.allow = 'POST'
+    ctx.res.writeHead(error.statusCode, headers)
+    ctx.res.end(error.message)
+
+    return { props: {} as Props }
   }
 }) satisfies GetServerSideProps<Props>
 

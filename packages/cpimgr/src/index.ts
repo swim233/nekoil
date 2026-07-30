@@ -5,8 +5,13 @@ import { createServer } from 'node:http'
 import { argv } from 'node:process'
 import { launch } from 'puppeteer-core'
 import find from 'puppeteer-finder'
+import { createCpssrPostOverride } from './cpssr-transport'
 
 const dev = argv.slice(1).includes('--dev')
+const handleRequestInterceptionError = (error: unknown) => {
+  console.log('[puppeteer request interception]')
+  console.log(error)
+}
 
 const browser = await launch({
   executablePath: find() as string,
@@ -41,10 +46,27 @@ const controller = async (req: IncomingMessage, res: ServerResponse) => {
   const page = await browser.newPage()
 
   try {
+    await page.setRequestInterception(true)
+    let initialNavigationPending = true
+    page.on('request', (request) => {
+      if (
+        initialNavigationPending &&
+        request.isNavigationRequest() &&
+        request.frame() === page.mainFrame()
+      ) {
+        initialNavigationPending = false
+        void request
+          .continue(
+            createCpssrPostOverride(request.headers(), payload.cpwfData),
+          )
+          .catch(handleRequestInterceptionError)
+        return
+      }
+
+      void request.continue().catch(handleRequestInterceptionError)
+    })
+
     await page.setExtraHTTPHeaders({
-      'Nekoil-Cpssr-Data': Buffer.from(
-        JSON.stringify(payload.cpwfData),
-      ).toString('base64'),
       'Nekoil-Proxy-Token': payload.proxyToken,
       'Nekoil-Internal-Token': payload.internalToken,
       'Nekoil-SelfUrl-Internal': payload.selfUrlInternal,
