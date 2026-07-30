@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import { argv } from 'node:process'
 import { launch } from 'puppeteer-core'
 import find from 'puppeteer-finder'
+import { getAdditionalRequestHeaders } from './request-headers'
 
 const dev = argv.slice(1).includes('--dev')
 
@@ -41,14 +42,19 @@ const controller = async (req: IncomingMessage, res: ServerResponse) => {
   const page = await browser.newPage()
 
   try {
-    await page.setExtraHTTPHeaders({
-      'Nekoil-Cpssr-Data': Buffer.from(
-        JSON.stringify(payload.cpwfData),
-      ).toString('base64'),
-      'Nekoil-Proxy-Token': payload.proxyToken,
-      'Nekoil-Internal-Token': payload.internalToken,
-      'Nekoil-SelfUrl-Internal': payload.selfUrlInternal,
-      'Nekoil-ShowMoreTip': payload.showMoreTip ? 'true' : '',
+    await page.setRequestInterception(true)
+    page.on('request', (request) => {
+      const additionalHeaders = getAdditionalRequestHeaders(
+        payload,
+        request.url(),
+        request.isNavigationRequest() && request.frame() === page.mainFrame(),
+      )
+      void request.continue({
+        headers: {
+          ...request.headers(),
+          ...additionalHeaders,
+        },
+      })
     })
     if (!dev) await page.setJavaScriptEnabled(false)
     await page.goto(payload.cpssrUrl)
