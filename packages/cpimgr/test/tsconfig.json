@@ -1,0 +1,24 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "emitDeclarationOnly": false,
+    "incremental": false,
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "noEmit": true,
+    "rootDir": "..",
+    "types": [
+      "jest",
+      "node"
+    ]
+  },
+  "include": [
+    "../src/cpssr-transport.ts",
+    "./**/*.ts",
+    "./**/*.cjs"
+  ]
+}
