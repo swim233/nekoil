@@ -91,6 +91,7 @@ plugins:
       token: ${{ env.TG_TOKEN }}
       endpoint: ${{ env.TG_ENDPOINT }}
       selfUrl: ${{ env.SELF_URL_PRIVATE }}
+      secretToken: ${{ env.TG_WEBHOOK_SECRET }}
       files:
         pretendLocal: true
   group:develop:
