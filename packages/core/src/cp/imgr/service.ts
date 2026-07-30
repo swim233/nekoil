@@ -36,7 +36,6 @@ export class NekoilCpImgrService extends Service {
     const measure = (await this.ctx.http.post(
       this.nekoilConfig.cpimgrUrl + '/measure',
       {
-        cpssrUrl: this.nekoilConfig.cpssrUrl,
         cpwfData: data,
         proxyToken: this.nekoilConfig.proxyToken,
         internalToken: this.nekoilConfig.internalToken,
@@ -51,7 +50,6 @@ export class NekoilCpImgrService extends Service {
       await this.ctx.http(this.nekoilConfig.cpimgrUrl + '/render', {
         method: 'POST',
         data: {
-          cpssrUrl: this.nekoilConfig.cpssrUrl,
           cpwfData: data,
           proxyToken: this.nekoilConfig.proxyToken,
           internalToken: this.nekoilConfig.internalToken,

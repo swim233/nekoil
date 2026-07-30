@@ -2,11 +2,16 @@ import type { CpimgrPayload } from 'nekoil-typedef'
 import { Buffer } from 'node:buffer'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer } from 'node:http'
-import { argv } from 'node:process'
+import { argv, env } from 'node:process'
 import { launch } from 'puppeteer-core'
 import find from 'puppeteer-finder'
+import {
+  parseCpssrUrl,
+  shouldAbortNavigationRequest,
+} from './navigation-policy'
 
 const dev = argv.slice(1).includes('--dev')
+const cpssrUrl = parseCpssrUrl(env['NEKOIL_CPSSR_URL'])
 
 const browser = await launch({
   executablePath: find() as string,
@@ -41,6 +46,23 @@ const controller = async (req: IncomingMessage, res: ServerResponse) => {
   const page = await browser.newPage()
 
   try {
+    await page.setRequestInterception(true)
+    page.on('request', (request) => {
+      const isMainFrameNavigation =
+        request.isNavigationRequest() && request.frame() === page.mainFrame()
+      const interception = shouldAbortNavigationRequest(
+        cpssrUrl.origin,
+        request.url(),
+        isMainFrameNavigation,
+      )
+        ? request.abort()
+        : request.continue()
+
+      void interception.catch((error: unknown) => {
+        console.log('[puppeteer request interception]')
+        console.log(error)
+      })
+    })
     await page.setExtraHTTPHeaders({
       'Nekoil-Cpssr-Data': Buffer.from(
         JSON.stringify(payload.cpwfData),
@@ -51,7 +73,7 @@ const controller = async (req: IncomingMessage, res: ServerResponse) => {
       'Nekoil-ShowMoreTip': payload.showMoreTip ? 'true' : '',
     })
     if (!dev) await page.setJavaScriptEnabled(false)
-    await page.goto(payload.cpssrUrl)
+    await page.goto(cpssrUrl.href)
     await page.waitForNetworkIdle()
 
     switch (url.pathname) {
