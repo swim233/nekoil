@@ -1,7 +1,8 @@
 import { Adapter, Context, HTTP, Logger, Schema, Time, Universal } from 'koishi'
 import { WebSocketLayer } from '@koishijs/plugin-server'
 import { OneBotBot } from './bot'
-import { dispatchSession, Response, TimeoutError } from './utils'
+import { dispatchSession, Payload, Response, TimeoutError } from './utils'
+import { installRequestChannel } from './request-channel'
 
 interface SharedConfig<T = 'ws' | 'ws-reverse'> {
   protocol: T
@@ -104,16 +105,20 @@ export namespace WsServer {
   }).description('连接设置')
 }
 
-let counter = 0
-const listeners: Record<number, (response: Response) => void> = {}
-
 export function accept(
   socket: Universal.WebSocket,
   // @ts-expect-error
   bot: OneBotBot<Context, OneBotBot.BaseConfig & SharedConfig>,
 ) {
+  const channel = installRequestChannel(
+    bot.internal,
+    (data) => socket.send(JSON.stringify(data)),
+    bot.config.responseTimeout,
+    (params, action) => new TimeoutError(params, action),
+  )
+
   socket.addEventListener('message', ({ data }) => {
-    let parsed: any
+    let parsed: Payload | Response
     data = data.toString()
     try {
       parsed = JSON.parse(data)
@@ -124,28 +129,14 @@ export function accept(
     if ('post_type' in parsed) {
       bot.logger.debug('[receive] %o', parsed)
       dispatchSession(bot, parsed)
-    } else if (parsed.echo in listeners) {
-      listeners[parsed.echo](parsed)
-      delete listeners[parsed.echo]
+    } else {
+      channel.resolve(parsed)
     }
   })
 
   socket.addEventListener('close', () => {
-    delete bot.internal._request
+    channel.close(new Error('OneBot WebSocket connection closed'))
   })
-
-  bot.internal._request = (action, params) => {
-    const data = { action, params, echo: ++counter }
-    data.echo = ++counter
-    return new Promise((resolve, reject) => {
-      listeners[data.echo] = resolve
-      setTimeout(() => {
-        delete listeners[data.echo]
-        reject(new TimeoutError(params, action))
-      }, bot.config.responseTimeout)
-      socket.send(JSON.stringify(data))
-    })
-  }
 
   bot.initialize()
 }
