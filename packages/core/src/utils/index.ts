@@ -1,5 +1,6 @@
 import type { ParameterizedContext } from 'koa'
 import type { ContentPackHandleV1 } from 'nekoil-typedef'
+import { randomInt } from 'node:crypto'
 import { promisify } from 'node:util'
 import { zstdCompress, zstdDecompress } from 'node:zlib'
 
@@ -63,8 +64,7 @@ export const generateHandle = (length: number, human: boolean) => {
   const handle = human ? handleH : handleM
   const handleLength = human ? handleHLength : handleMLength
   let n = ''
-  for (let i = 0; i < length; i++)
-    n += handle.charAt(Math.floor(Math.random() * handleLength))
+  for (let i = 0; i < length; i++) n += handle.charAt(randomInt(handleLength))
   return n
 }
 
