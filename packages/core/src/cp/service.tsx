@@ -28,6 +28,10 @@ import {
   zstdCompressAsync,
   zstdDecompressAsync,
 } from '../utils'
+import {
+  createMediaElementWithoutOrigins,
+  sanitizeMediaOrigins,
+} from './media-origin'
 import { summaryMessagerSend } from './summary'
 
 declare module 'koishi' {
@@ -692,18 +696,22 @@ export class NekoilCpService extends Service {
         intlState.niaids.add(uploadImgResult.niaid)
       } catch (e) {
         if (e instanceof NekoilAssetsOversizedError) {
-          return (
-            <nekoil:oversizedimg title={e.filename}>
-              {children}
-            </nekoil:oversizedimg>
-          ) as h
+          return createMediaElementWithoutOrigins(
+            'nekoil:oversizedimg',
+            { title: e.filename },
+            children,
+          )
         } else {
           this.#l.error(
             `error processing img:\n${originSrc}\nin cpPlatform ${option.cpPlatform} pid ${option.pid}`,
           )
           this.#l.error(e)
 
-          return (<nekoil:failedimg>{children}</nekoil:failedimg>) as h
+          return createMediaElementWithoutOrigins(
+            'nekoil:failedimg',
+            {},
+            children,
+          )
         }
       }
 
@@ -795,9 +803,7 @@ export class NekoilCpService extends Service {
     const nameIdList = ['']
     // eslint-disable-next-liSSne @typescript-eslint/no-unnecessary-condition
     result.full?.messages.forEach((message) => {
-      message.content = h.transform(message.content!, {
-        img: buildOriginsStripper('img'),
-      })
+      message.content = sanitizeMediaOrigins(message.content!)
 
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
       if (message.user?.nekoil?.avatar_origins)
@@ -836,12 +842,6 @@ export class NekoilCpService extends Service {
   }
 }
 
-const buildOriginsStripper = (t: string) => (attrs: Dict, children: h[]) =>
-  h(
-    t,
-    attrs,
-    children.filter((x) => x.type !== 'nekoil:origins'),
-  )
 
 const queryPrefixList = [
   'http://390721.xyz/',
